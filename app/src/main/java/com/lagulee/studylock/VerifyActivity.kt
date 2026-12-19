@@ -71,7 +71,8 @@ class VerifyActivity : Activity() {
             text("${minutesText(System.currentTimeMillis() - store.startedAt)}째 집중하는 중", 14f, topDp = 2)
 
             heading("사진 ${photos.size}/${MAX_PHOTOS}장", topDp = 28)
-            text("한 쪽에 한 장씩, 밝은 곳에서 글씨가 보이게 찍어 주세요. 펼친 두 쪽을 한 장에 찍어도 돼요.", 14f, topDp = 4)
+            text("한 쪽에 한 장씩, 밝은 곳에서 글씨가 보이게 찍어 주세요.", 14f, topDp = 4)
+            text("펼친 두 쪽을 한 장에 찍어도 돼요.", 14f, topDp = 4)
             if (ai != null) text("${ai}가 할 일 범위를 다 했는지 확인해요. 한 쪽이라도 빠지면 통과하지 못해요.", 14f, topDp = 4)
             else text("찍으면 바로 풀려요. 사진은 기록에 남아요.", 14f, topDp = 4)
 
