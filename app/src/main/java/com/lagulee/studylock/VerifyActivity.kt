@@ -71,16 +71,18 @@ class VerifyActivity : Activity() {
             text("${minutesText(System.currentTimeMillis() - store.startedAt)}째 집중하는 중", 14f, topDp = 2)
 
             heading("사진 ${photos.size}/${MAX_PHOTOS}장", topDp = 28)
-            text("한 쪽에 한 장씩, 밝은 곳에서 글씨가 보이게 찍어 주세요.", 14f, topDp = 4)
+            text("한 쪽에 한 장씩, 밝은 곳에서 글씨가 보이게 찍어 주세요. 펼친 두 쪽을 한 장에 찍어도 돼요.", 14f, topDp = 4)
             if (ai != null) text("${ai}가 할 일 범위를 다 했는지 확인해요. 한 쪽이라도 빠지면 통과하지 못해요.", 14f, topDp = 4)
             else text("찍으면 바로 풀려요. 사진은 기록에 남아요.", 14f, topDp = 4)
 
             if (photos.isNotEmpty()) {
                 val strip = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-                for (f in photos) {
+                for (f in photos.toList()) {
                     thumb(f)?.let { bmp ->
                         strip.addView(ImageView(context).apply {
                             setImageBitmap(bmp)
+                            contentDescription = "사진 지우기"
+                            setOnClickListener { askRemove(f) }
                             adjustViewBounds = true
                             clipToOutline = true
                             outlineProvider = object : android.view.ViewOutlineProvider() {
@@ -92,6 +94,7 @@ class VerifyActivity : Activity() {
                 }
                 addView(HorizontalScrollView(context).apply { addView(strip) },
                     LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+                text("잘못 찍은 사진은 눌러서 지울 수 있어요.", 13f, topDp = 6)
             }
 
             if (photos.isNotEmpty()) {
@@ -114,6 +117,21 @@ class VerifyActivity : Activity() {
             addView(resultArea)
             button("돌아가기", topDp = 20, look = Look.QUIET) { finish() }
         }
+    }
+
+    private fun askRemove(f: File) {
+        if (busy) return
+        android.app.AlertDialog.Builder(this)
+            .setMessage("이 사진을 지울까요?")
+            .setPositiveButton("지우기") { _, _ ->
+                if (!busy) {
+                    photos.remove(f)
+                    f.delete()
+                    render()
+                }
+            }
+            .setNegativeButton("취소", null)
+            .show()
     }
 
     private fun takePhoto() {
@@ -161,13 +179,14 @@ class VerifyActivity : Activity() {
         area.removeAllViews()
         busy = true
         val name = aiName(who)
-        val status = area.text("${name}가 사진 ${photos.size}장을 보는 중… 10~30초쯤 걸려요.", 16f, topDp = 20)
+        val howLong = if (photos.size > 5) "1분쯤" else "10~30초쯤"
+        val status = area.text("${name}가 사진 ${photos.size}장을 보는 중… $howLong 걸려요.", 16f, topDp = 20)
         val files = photos.toList()
         val task = store.sessionTask
         val light = store.useLightModel
         val geminiSmart = store.geminiSmart
         Thread {
-            val jpegs = files.map { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
+            val jpegs = payload(files)
             val outcome = if (who == KeyBox.CLAUDE) ClaudeCheck.check(key, light, task, jpegs)
             else GeminiCheck.check(key, geminiSmart, task, jpegs)
             runOnUiThread {
@@ -216,8 +235,21 @@ class VerifyActivity : Activity() {
         return f
     }
 
-    private fun jpeg(bitmap: Bitmap): ByteArray =
-        ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+    private fun jpeg(bitmap: Bitmap, quality: Int = 85): ByteArray =
+        ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+
+    /**
+     * 보낼 사진들을 base64로 만든다. 사진이 많아 합친 크기가 SEND_BUDGET 을 넘으면
+     * 보낼 때만 더 작게 줄인다(기록에 남는 사진은 그대로).
+     */
+    private fun payload(files: List<File>): List<String> {
+        var bytes = files.map { it.readBytes() }
+        for (edge in SEND_EDGES) {
+            if (bytes.sumOf { it.size } <= SEND_BUDGET) break
+            bytes = files.map { f -> loadUpright(f, edge)?.let { b -> jpeg(b, 80) } ?: f.readBytes() }
+        }
+        return bytes.map { Base64.encodeToString(it, Base64.NO_WRAP) }
+    }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
@@ -225,7 +257,14 @@ class VerifyActivity : Activity() {
         private const val REQ_PHOTO = 7
         private const val KEY_PHOTOS = "photos"
         /** 한 번에 보낼 수 있는 사진 수. */
-        const val MAX_PHOTOS = 5
+        const val MAX_PHOTOS = 20
+        /**
+         * 한 번에 보내는 사진 크기 합의 상한(base64 전). Gemini 요청 한도(20MB)와
+         * Claude 요청 한도(32MB) 안에 넉넉히 들어가도록 12MB.
+         */
+        const val SEND_BUDGET = 12 * 1024 * 1024
+        /** 합이 넘칠 때 차례로 줄여 보는 긴 변 길이. */
+        val SEND_EDGES = intArrayOf(1280, 1024, 800)
         /** Claude가 이미지를 가장 잘 보는 크기(긴 변 1568px 이하). */
         const val MAX_EDGE = 1568
 

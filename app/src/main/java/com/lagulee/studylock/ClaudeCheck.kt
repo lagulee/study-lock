@@ -43,7 +43,7 @@ object ClaudeCheck {
         val model = if (lightModel) MODEL_LIGHT else MODEL_SMART
         val client = AnthropicOkHttpClient.builder()
             .apiKey(apiKey)
-            .timeout(Duration.ofSeconds(90))
+            .timeout(Duration.ofSeconds(180))
             .maxRetries(2)
             .build()
         return try {
