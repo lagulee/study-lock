@@ -13,8 +13,8 @@ class PhotoActivity : Activity() {
         val i = intent.getIntExtra(EXTRA_INDEX, -1)
         val r = Store(this).records().getOrNull(i) ?: run { finish(); return }
         page {
-            text(r.task, 20f, bold = true, topDp = 0)
-            text("${clock(r.start)} ~ ${clock(r.end)} · ${minutesText(r.end - r.start)} · ${r.method}", 14f)
+            title(r.task)
+            text("${clock(r.start)}부터 ${clock(r.end)}까지 ${minutesText(r.end - r.start)}, ${r.method}", 14f, topDp = 6)
             for (path in r.photos()) {
                 BitmapFactory.decodeFile(path)?.let { bmp ->
                     addView(ImageView(context).apply {
@@ -24,14 +24,14 @@ class PhotoActivity : Activity() {
                 }
             }
             if (r.summary.isNotBlank()) {
-                text("한 일", 16f, bold = true, topDp = 16)
+                heading("한 일", topDp = 24)
                 text(r.summary, 15f)
             }
             if (r.note.isNotBlank()) {
-                text("AI 의견", 16f, bold = true, topDp = 16)
-                text(r.note, 15f)
+                heading("AI가 본 것", topDp = 24)
+                text(r.note, 15f, topDp = 6)
             }
-            button("닫기", topDp = 20) { finish() }
+            button("닫기", topDp = 24) { finish() }
         }
     }
 

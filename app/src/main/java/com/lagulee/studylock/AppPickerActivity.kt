@@ -25,17 +25,18 @@ class AppPickerActivity : Activity() {
 
         val boxes = mutableListOf<Pair<App, CheckBox>>()
         page {
-            text("막을 앱 고르기", 22f, bold = true, topDp = 0)
-            text(if (store.active) "집중 중이라 새로 넣기만 할 수 있어요." else "공부할 때 손이 가는 앱을 골라 주세요. 고른 것은 바로 저장돼요.", 14f)
-            val search = EditText(context).apply { hint = "앱 이름 찾기" }
-            addView(search)
+            title("막을 앱 고르기")
+            text(if (store.active) "집중 중에는 더 넣기만 할 수 있어요." else "공부할 때 자꾸 손이 가는 앱을 골라 주세요.", 14f, topDp = 6)
+            val search = EditText(context).apply { hint = "앱 이름으로 찾기"; noteStyle() }
+            addView(search, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
             val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             addView(list)
             for (app in apps) {
                 val box = CheckBox(context).apply {
                     text = app.label
                     textSize = 17f
-                    minHeight = dp(48)
+                    minHeight = dp(52)
+                    noteStyle()
                     isChecked = app.pkg in store.blocked
                     // 집중 중에는 이미 막힌 앱을 뺄 수 없다
                     isEnabled = !(store.active && isChecked)
@@ -56,7 +57,7 @@ class AppPickerActivity : Activity() {
                     }
                 }
             })
-            button("완료") { finish() }
+            button("완료", topDp = 20, look = Look.MAIN) { finish() }
         }
     }
 }

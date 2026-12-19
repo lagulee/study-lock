@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.view.View
 
 class MainActivity : Activity() {
     private lateinit var store: Store
@@ -59,8 +60,8 @@ class MainActivity : Activity() {
     private fun liveStatus(): String {
         if (!store.active) return ""
         val now = System.currentTimeMillis()
-        val sb = StringBuilder("시작 ${clock(store.startedAt)} · ${minutesText(now - store.startedAt)} 지남")
-        if (store.waitUntil != 0L) sb.append("\n⏳ 대기 해제까지 ${remainText(store.waitUntil - now)}")
+        val sb = StringBuilder("${clock(store.startedAt)}에 시작, ${minutesText(now - store.startedAt)}째")
+        if (store.waitUntil != 0L) sb.append("\n${remainText(store.waitUntil - now)} 뒤에 풀려요")
         return sb.toString()
     }
 
@@ -68,97 +69,119 @@ class MainActivity : Activity() {
 
     private fun syncStatus(): String = when {
         !store.syncEnabled -> ""
-        store.syncConnected -> "🔗 연동됨: ${store.syncDevices.joinToString(", ")}"
-        else -> "🔗 연동 서버에 연결하는 중…"
+        store.syncConnected -> "${store.syncDevices.joinToString(", ")}와 함께 잠겨요"
+        else -> "다른 기기와 연결하는 중…"
     }
 
     private fun render() {
         drawn = drawnKey()
         page {
-            text("공부 잠금", 26f, bold = true, topDp = 0)
-            text("할 일을 끝내고 사진으로 인증해야 고른 앱이 풀려요.", 14f)
+            title("공부 잠금")
+            text("할 일을 끝내야 고른 앱이 풀려요.", 15f, topDp = 4).setTextColor(ink().faint)
 
-            // 준비 상태: 권한 2개
-            divider()
             val usage = usageAccessGranted()
             val overlay = overlayGranted()
             val ready = usage && overlay
-            text(if (ready) "✅ 앱 막기 준비 완료" else "❌ 권한 2개를 켜 주세요", 16f, bold = true)
-            if (!usage) {
-                text("① 사용 정보 접근: 지금 어떤 앱이 켜졌는지만 알아요(화면 내용은 못 봐요). 목록에서 '공부 잠금'을 찾아 켜 주세요.", 14f)
-                button("사용 정보 접근 켜기") { openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS) }
-            }
-            if (!overlay) {
-                text("② 다른 앱 위에 표시: 막힌 앱 위에 잠금 화면을 띄워요.", 14f)
-                button("다른 앱 위에 표시 켜기") { openSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION) }
-            }
-            if (!ready) {
-                text("켜려고 할 때 '제한된 설정' 창이 뜨면, 아래 버튼 → 오른쪽 위 ⋮ → '제한된 설정 허용' 뒤에 다시 켜 주세요.", 13f)
-                button("앱 정보 열기", topDp = 8) {
-                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                }
-            }
+            if (!ready) permissionSection(usage, overlay)
             if (store.active && !ready) {
-                text("⚠️ 집중 중인데 권한이 꺼져 있어서 지금은 앱이 막히지 않아요.", 14f, bold = true)
+                text("권한이 꺼져 있어서 지금은 앱이 막히지 않아요.", 15f, pen = true, topDp = 16)
             }
+            syncText = if (store.syncEnabled) text(syncStatus(), 13f, topDp = 6) else null
 
-            syncText = if (store.syncEnabled) text(syncStatus(), 14f) else null
-
-            divider()
             if (store.active) activeSection() else setupSection(ready)
 
             // 기록
             val records = store.records()
             if (records.isNotEmpty()) {
-                divider()
-                text("기록", 18f, bold = true)
-                text("눌러서 인증 사진과 한 일을 다시 볼 수 있어요.", 13f)
-                records.take(15).forEachIndexed { i, r ->
-                    val mark = if (r.photo.isNotEmpty()) "📷 " else ""
-                    text("$mark${clock(r.start)} · ${minutesText(r.end - r.start)} · ${r.method}\n   ${r.task}", 14f, topDp = 8)
-                        .setOnClickListener {
-                            startActivity(Intent(this@MainActivity, PhotoActivity::class.java).putExtra(PhotoActivity.EXTRA_INDEX, i))
-                        }
-                }
+                heading("기록", topDp = 44)
+                text("누르면 인증 사진을 다시 볼 수 있어요.", 13f, topDp = 2)
+                records.take(15).forEachIndexed { i, r -> recordRow(i, r) }
             }
         }
     }
 
-    private fun LinearLayout.activeSection() {
-        text("🔒 집중 중", 22f, bold = true)
-        text("할 일: ${store.sessionTask}", 18f)
-        if (store.sessionBy.isNotBlank()) text("${store.sessionBy}에서 시작한 집중이에요.", 14f)
-        liveText = text(liveStatus(), 14f)
-        text("막힌 앱 ${store.blocked.size}개" + if (store.sessionLockSettings) " + 설정 앱" else "", 14f)
-        button("📸 할 일 인증하고 풀기") { startActivity(Intent(this@MainActivity, VerifyActivity::class.java)) }
-        if (store.waitUntil == 0L) {
-            button("⏳ ${store.sessionWaitMinutes}분 기다려서 풀기", topDp = 8) { confirmWait() }
+    /** 권한 2개는 차례대로 켜야 해서 번호를 붙인다. */
+    private fun LinearLayout.permissionSection(usage: Boolean, overlay: Boolean) {
+        heading("먼저 권한 2개를 켜 주세요", topDp = 28)
+        step(1, if (usage) "사용 정보 접근 ✓" else "사용 정보 접근", topDp = 12)
+        if (!usage) {
+            text("어떤 앱이 켜졌는지만 알아요. 화면 내용은 못 봐요.", 14f, topDp = 4)
+            button("켜러 가기", topDp = 10, look = Look.MAIN) { openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS) }
         }
-        button("차단할 앱 더 넣기", topDp = 8) { startActivity(Intent(this@MainActivity, AppPickerActivity::class.java)) }
-        text("집중 중에는 차단 앱을 빼거나 설정을 바꿀 수 없어요.", 13f)
+        step(2, if (overlay) "다른 앱 위에 표시 ✓" else "다른 앱 위에 표시", topDp = 20)
+        if (!overlay) {
+            text("막힌 앱 위에 잠금 화면을 띄워요.", 14f, topDp = 4)
+            button("켜러 가기", topDp = 10, look = if (usage) Look.MAIN else Look.PLAIN) {
+                openSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+            }
+        }
+        text("'제한된 설정' 창이 뜨면 앱 정보 → 오른쪽 위 ⋮ → '제한된 설정 허용'을 누른 뒤 다시 켜 주세요.", 13f, topDp = 16)
+        button("앱 정보 열기", topDp = 4, look = Look.QUIET) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+    }
+
+    private fun LinearLayout.recordRow(i: Int, r: Store.Record) {
+        val ink = ink()
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12), 0, dp(12))
+            isClickable = true
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf((ink.pencil and 0x00FFFFFF) or 0x14000000), null,
+                android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE)
+            )
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, PhotoActivity::class.java).putExtra(PhotoActivity.EXTRA_INDEX, i))
+            }
+        }
+        row.text(r.task, 16f, topDp = 0)
+        val photo = if (r.photos().isNotEmpty()) ", 사진 ${r.photos().size}장" else ""
+        row.text("${clock(r.start)}부터 ${minutesText(r.end - r.start)}, ${r.method}$photo", 13f, topDp = 2)
+        addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        addView(View(context).apply { setBackgroundColor(ink.line) }, LinearLayout.LayoutParams(-1, 1))
+    }
+
+    private fun LinearLayout.activeSection() {
+        // 이 화면에서 가장 눈에 띄는 것: 빨간 펜으로 동그라미 친 "집중 중"
+        penCircle("집중 중", 34f, topDp = 28)
+        text(store.sessionTask, 22f, bold = true, topDp = 12)
+        if (store.sessionBy.isNotBlank()) text("${store.sessionBy}에서 시작했어요", 14f, topDp = 4)
+        liveText = text(liveStatus(), 15f, topDp = 6)
+        text("막은 앱 ${store.blocked.size}개" + if (store.sessionLockSettings) "와 설정 앱" else "", 14f, topDp = 2)
+        button("사진으로 인증하고 풀기", topDp = 24, look = Look.MAIN) {
+            startActivity(Intent(this@MainActivity, VerifyActivity::class.java))
+        }
+        if (store.waitUntil == 0L) {
+            button("${store.sessionWaitMinutes}분 기다려서 풀기", topDp = 10) { confirmWait() }
+        }
+        button("막을 앱 더 넣기", topDp = 6, look = Look.QUIET) {
+            startActivity(Intent(this@MainActivity, AppPickerActivity::class.java))
+        }
     }
 
     private fun LinearLayout.setupSection(ready: Boolean) {
         liveText = null
-        text("1. 할 일", 18f, bold = true)
+        step(1, "할 일", topDp = 32)
         val input = EditText(context).apply {
             setText(store.task)
             hint = "예: 수학 문제집 24~27쪽 풀기"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            noteStyle()
         }
-        addView(input)
+        addView(input, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
-        text("2. 막을 앱", 18f, bold = true, topDp = 16)
-        text("${store.blocked.size}개 골랐어요", 14f)
-        button("막을 앱 고르기") {
+        step(2, "막을 앱")
+        text(if (store.blocked.isEmpty()) "아직 고르지 않았어요" else "${store.blocked.size}개 골랐어요", 15f, topDp = 4)
+        button(if (store.blocked.isEmpty()) "막을 앱 고르기" else "바꾸기", topDp = 10) {
             store.task = input.text.toString()
             startActivity(Intent(this@MainActivity, AppPickerActivity::class.java))
         }
 
-        text("3. 시작", 18f, bold = true, topDp = 16)
-        val how = VerifyActivity.aiName(KeyBox.provider(store))?.let { "${it}가 사진을 확인" } ?: "사진 찍기"
-        text("풀려면: $how, 또는 ${store.waitMinutes}분 기다리기", 14f)
-        button("🔒 집중 시작") {
+        step(3, "시작")
+        val how = VerifyActivity.aiName(KeyBox.provider(store))?.let { "${it}가 사진을 확인하면" } ?: "사진을 찍으면"
+        text("$how 풀려요. 급하면 ${store.waitMinutes}분 기다려서 풀 수도 있어요.", 14f, topDp = 4)
+        button("집중 시작", topDp = 14, look = Look.MAIN) {
             store.task = input.text.toString()
             when {
                 !ready -> toast("먼저 위의 권한 2개를 켜 주세요.")
@@ -167,7 +190,7 @@ class MainActivity : Activity() {
                 else -> confirmStart()
             }
         }
-        button("설정", topDp = 8) {
+        button("설정", topDp = 6, look = Look.QUIET) {
             store.task = input.text.toString()
             startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
         }

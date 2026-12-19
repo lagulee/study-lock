@@ -9,6 +9,7 @@ import android.media.ExifInterface
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Base64
+import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -65,14 +66,14 @@ class VerifyActivity : Activity() {
     private fun render() {
         val ai = aiName(provider)
         page {
-            text("할 일 인증", 22f, bold = true, topDp = 0)
-            text("할 일: ${store.sessionTask}", 17f)
-            text("${minutesText(System.currentTimeMillis() - store.startedAt)}째 집중 중", 14f)
+            title("할 일 인증")
+            text(store.sessionTask, 19f, topDp = 8)
+            text("${minutesText(System.currentTimeMillis() - store.startedAt)}째 집중하는 중", 14f, topDp = 2)
 
-            text("📷 한 일(문제집·노트)이 잘 보이게, 밝은 곳에서 찍어 주세요. " +
-                "여러 쪽을 했으면 쪽마다 한 장씩, 최대 ${MAX_PHOTOS}장까지 찍을 수 있어요.", 14f, topDp = 12)
-            if (ai != null) text("${ai}가 할 일과 사진을 꼼꼼하게 비교해요. 범위가 한 쪽이라도 안 보이면 통과하지 못해요.", 13f)
-            else text("사진은 기록으로 남고 바로 풀려요. 설정에 AI 키를 넣으면 AI가 사진을 직접 판단해요.", 13f)
+            heading("사진 ${photos.size}/${MAX_PHOTOS}장", topDp = 28)
+            text("한 쪽에 한 장씩, 밝은 곳에서 글씨가 보이게 찍어 주세요.", 14f, topDp = 4)
+            if (ai != null) text("${ai}가 할 일 범위를 다 했는지 확인해요. 한 쪽이라도 빠지면 통과하지 못해요.", 14f, topDp = 4)
+            else text("찍으면 바로 풀려요. 사진은 기록에 남아요.", 14f, topDp = 4)
 
             if (photos.isNotEmpty()) {
                 val strip = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
@@ -81,20 +82,27 @@ class VerifyActivity : Activity() {
                         strip.addView(ImageView(context).apply {
                             setImageBitmap(bmp)
                             adjustViewBounds = true
-                        }, LinearLayout.LayoutParams(-2, dp(120)).apply { marginEnd = dp(8) })
+                            clipToOutline = true
+                            outlineProvider = object : android.view.ViewOutlineProvider() {
+                                override fun getOutline(v: View, o: android.graphics.Outline) =
+                                    o.setRoundRect(0, 0, v.width, v.height, dp(8).toFloat())
+                            }
+                        }, LinearLayout.LayoutParams(-2, dp(132)).apply { marginEnd = dp(10) })
                     }
                 }
                 addView(HorizontalScrollView(context).apply { addView(strip) },
-                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
             }
-            text("사진 ${photos.size}/${MAX_PHOTOS}장", 15f, bold = true)
 
+            if (photos.isNotEmpty()) {
+                button("사진 ${photos.size}장으로 인증하기", topDp = 18, look = Look.MAIN) { submit() }
+            }
             if (photos.size < MAX_PHOTOS) {
-                button(if (photos.isEmpty()) "📷 사진 찍기" else "📷 사진 한 장 더 찍기", topDp = 8) { takePhoto() }
+                button(if (photos.isEmpty()) "사진 찍기" else "한 장 더 찍기", topDp = if (photos.isEmpty()) 18 else 10,
+                    look = if (photos.isEmpty()) Look.MAIN else Look.PLAIN) { takePhoto() }
             }
             if (photos.isNotEmpty()) {
-                button("✅ 사진 ${photos.size}장으로 인증하기", topDp = 8) { submit() }
-                button("🗑 사진 모두 지우고 다시 찍기", topDp = 8) {
+                button("모두 지우고 다시 찍기", topDp = 6, look = Look.QUIET) {
                     if (!busy) {
                         photos.forEach { it.delete() }
                         photos.clear()
@@ -104,7 +112,7 @@ class VerifyActivity : Activity() {
             }
             resultArea = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             addView(resultArea)
-            button("돌아가기", topDp = 16) { finish() }
+            button("돌아가기", topDp = 20, look = Look.QUIET) { finish() }
         }
     }
 
@@ -153,7 +161,7 @@ class VerifyActivity : Activity() {
         area.removeAllViews()
         busy = true
         val name = aiName(who)
-        val status = area.text("${name}가 사진 ${photos.size}장을 확인하는 중… (10~30초쯤 걸려요)", 16f, center = true, topDp = 12)
+        val status = area.text("${name}가 사진 ${photos.size}장을 보는 중… 10~30초쯤 걸려요.", 16f, topDp = 20)
         val files = photos.toList()
         val task = store.sessionTask
         val light = store.useLightModel
@@ -170,11 +178,11 @@ class VerifyActivity : Activity() {
                         if (outcome.pass) pass("$name 인증", outcome.reason)
                         else {
                             store.markFail()
-                            showMessage("❌ 아직 인정하기 어려워요",
-                                outcome.reason + "\n빠진 쪽을 더 찍거나 다시 찍은 뒤, 30초 뒤에 다시 인증할 수 있어요.")
+                            showMessage("아직 통과 못 했어요",
+                                outcome.reason + "\n\n빠진 쪽을 더 찍고 30초 뒤에 다시 인증해 주세요.")
                         }
                     is AiCheck.Outcome.Failed ->
-                        showMessage("⚠️ 확인하지 못했어요", outcome.message + "\n급하면 '기다려서 풀기'를 쓸 수 있어요.")
+                        showMessage("확인하지 못했어요", outcome.message + "\n\n급하면 기다려서 풀 수 있어요.")
                 }
             }
         }.start()
@@ -184,9 +192,10 @@ class VerifyActivity : Activity() {
         store.endSession(method, photo = photos.joinToString("\n") { it.path }, note = reason)
         done = true
         page {
-            text("✅ 인증 완료! 잠금이 풀렸어요", 22f, bold = true, center = true, topDp = 24)
-            if (reason.isNotBlank()) text(reason, 15f, center = true)
-            button("확인", topDp = 20) {
+            penCircle("통과", 48f, center = true, topDp = 56)
+            text("잠금이 풀렸어요", 24f, bold = true, center = true, topDp = 20)
+            if (reason.isNotBlank()) text(reason, 15f, center = true, topDp = 8)
+            button("확인", topDp = 28, look = Look.MAIN) {
                 startActivity(Intent(this@VerifyActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
                 finish()
             }
@@ -195,8 +204,8 @@ class VerifyActivity : Activity() {
 
     private fun showMessage(title: String, body: String) {
         val area = resultArea ?: return
-        area.text(title, 19f, bold = true, center = true, topDp = 12)
-        area.text(body, 15f)
+        area.text(title, 22f, topDp = 24, pen = true)
+        area.text(body, 15f, topDp = 4)
     }
 
     /** 인증 사진을 기록 폴더에 저장한다(긴 변 MAX_EDGE). */
