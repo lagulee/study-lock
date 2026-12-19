@@ -153,6 +153,8 @@ private class GridPaper(private val ink: Ink, private val step: Float) : Drawabl
 
 /** 한국어를 낱말(어절) 단위로 줄바꿈한다. 폰 폭에서 한두 글자만 다음 줄로 떨어지지 않게. */
 fun TextView.wordWrap() {
+    // 한국어 어절 단위 줄바꿈은 글의 언어가 한국어일 때만 작동한다(기기 언어가 영어여도 맞게).
+    textLocale = java.util.Locale.KOREA
     if (Build.VERSION.SDK_INT >= 33) lineBreakWordStyle = android.graphics.text.LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE
 }
 
